@@ -4,6 +4,18 @@
 
 A Codex skill for building interactive paper showcases with annotated figures, equation details, and experiment comparisons.
 
+## 示例 · Attention Is All You Need
+
+[下载单文件 HTML](https://github.com/shaketwenty/paper-website/raw/refs/heads/main/examples/attention-is-all-you-need.html) · [查看源码](examples/attention-is-all-you-need.html) · [论文原文](https://arxiv.org/abs/1706.03762v7)
+
+下载后用浏览器打开，即可离线查看 Transformer 的架构标注、注意力公式和翻译实验。首页的曲面与热力图展示同一组示意权重。
+
+![论文展示页首页，右侧用曲面和热力图展示一个注意力头](examples/attention-overview.png)
+
+在「注意力实验室」选中 `sat`，再打开因果遮罩。右侧三个位置被遮住后，`cat` 的权重从 46.5% 升至 77.5%。这里使用教学数据，页面的「原图解读」展示论文图 3 和图 4 中的真实样例。
+
+![注意力实验室，矩阵中选中了 sat，右侧显示各词的权重](examples/attention-lab.png)
+
 ## 安装
 
 1. 点击本仓库的 **Code → Download ZIP** 并解压，找到内层的 `paper-website` 文件夹。
