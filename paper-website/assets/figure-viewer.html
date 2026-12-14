@@ -1,0 +1,254 @@
+<!-- Paper figure viewer. Copy this fragment once near the end of the page body. -->
+<style>
+#figure-viewer {
+  --line: #34271c29;
+  --latin: system-ui, sans-serif;
+  --muted: #59554e;
+  box-sizing: border-box;
+  color: #211c16;
+  background: #fbf6ef;
+  border: 1px solid #34271c42;
+  border-radius: 12px;
+  width: min(1152px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  padding: clamp(9px, 1.5vw, 16px);
+  overflow: hidden;
+}
+#figure-viewer[open] { display: flex; flex-direction: column; }
+.zoom-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.zoom-controls { display: flex; align-items: center; gap: 7px; }
+.zoom-controls .outline { padding-inline: 8px; font-size: 13px; }
+.zoom-step { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 7px; }
+.zoom-step button {
+  width: 34px;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  font: 500 21px/1 var(--latin);
+}
+.zoom-step button:enabled:hover { background: #eaded1; }
+.zoom-step button:disabled { opacity: .42; cursor: default; }
+.zoom-step output {
+  min-width: 49px;
+  color: var(--muted);
+  text-align: center;
+  font: 500 14px/1 var(--latin);
+  font-variant-numeric: tabular-nums;
+}
+#figure-viewer form { margin: 0; }
+#figure-viewer form .outline { padding-inline: 9px; font-size: 13px; }
+.zoom-content {
+  flex: 0 1 auto;
+  height: min(70svh, 730px);
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  border-radius: 8px;
+  background: #eee6db;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.zoom-plane {
+  display: grid;
+  place-items: center;
+  width: max-content;
+  min-width: 100%;
+  min-height: 100%;
+  padding: 12px;
+}
+.zoom-figure { width: 0; min-width: 0; }
+.zoom-figure .diagram-art { width: 100%; margin: 0; }
+#figure-viewer .zoom-figure img {
+  width: 100%;
+  height: auto;
+  max-height: none;
+  border-radius: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.zoom-content.can-pan .zoom-plane { cursor: grab; }
+.zoom-content.is-panning .zoom-plane { cursor: grabbing; user-select: none; }
+.zoom-footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+#figure-viewer .zoom-footer p { margin: 8px 0 0; font-size: 13px; line-height: 1.45; }
+@media (hover: none) { .zoom-hint { display: none; } }
+#figure-viewer *, #figure-viewer *::before, #figure-viewer *::after { box-sizing: border-box; }
+#figure-viewer::backdrop { background: #17130fcc; }
+#figure-viewer button { font-family: inherit; color: inherit; cursor: pointer; }
+#figure-viewer .outline { min-height: 37px; border: 1px solid currentColor; border-radius: 7px; background: transparent; }
+#figure-viewer .outline:enabled:hover { background: #eaded1; }
+#figure-viewer :focus-visible { outline: 2px solid #211c16; outline-offset: 2px; }
+#figure-viewer .diagram-art { position: relative; max-width: none; }
+#figure-viewer .zoom-figure img { display: block; object-fit: initial; }
+#figure-viewer .zoom-footer { color: var(--muted); }
+</style>
+<dialog id="figure-viewer" aria-label="查看论文插图">
+  <div class="zoom-toolbar">
+    <div class="zoom-controls" role="group" aria-label="图像缩放">
+      <div class="zoom-step">
+        <button type="button" id="zoom-out" aria-label="缩小图像" disabled>−</button>
+        <output id="zoom-level" aria-label="图像缩放比例">—</output>
+        <button type="button" id="zoom-in" aria-label="放大图像" disabled>+</button>
+      </div>
+      <button type="button" id="zoom-fit" class="outline" disabled>适应窗口</button>
+    </div>
+    <form method="dialog"><button class="outline" autofocus>关闭</button></form>
+  </div>
+  <div class="zoom-content" tabindex="0" aria-label="论文图示">
+    <div class="zoom-plane"><div class="zoom-figure"></div></div>
+  </div>
+  <div class="zoom-footer"><p class="zoom-caption"></p><p class="zoom-hint">Ctrl / ⌘ + 滚轮缩放 · 拖动查看</p></div>
+</dialog>
+<script>
+(() => {
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const all = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const clamp = value => Math.min(1, Math.max(0, value));
+  const dialog = $('#figure-viewer');
+  const zoomContent = $('.zoom-content', dialog);
+  const zoomPlane = $('.zoom-plane', dialog);
+  const zoomFigure = $('.zoom-figure', dialog);
+  const zoomOut = $('#zoom-out');
+  const zoomIn = $('#zoom-in');
+  const zoomFit = $('#zoom-fit');
+  const zoomLevel = $('#zoom-level');
+  const zoomFactor = 1.25;
+  const maxZoom = 4;
+  let imageSize = null;
+  let zoom = 1;
+  let fitting = true;
+  let pan = null;
+
+  function fitScale() {
+    const padding = getComputedStyle(zoomPlane);
+    const width = zoomContent.clientWidth - parseFloat(padding.paddingLeft) - parseFloat(padding.paddingRight);
+    const height = zoomContent.clientHeight - parseFloat(padding.paddingTop) - parseFloat(padding.paddingBottom);
+    return Math.max(.01, Math.min(1, width / imageSize.width, height / imageSize.height));
+  }
+
+  function minZoom() {
+    return Math.min(.2, fitScale());
+  }
+
+  function updateZoom() {
+    zoomFigure.style.width = `${imageSize.width * zoom}px`;
+    zoomLevel.value = `${Math.round(zoom * 100)}%`;
+    zoomOut.disabled = zoom <= minZoom() + .0001;
+    zoomIn.disabled = zoom >= maxZoom;
+    zoomFit.disabled = false;
+    zoomContent.classList.toggle('can-pan', zoomContent.scrollWidth > zoomContent.clientWidth || zoomContent.scrollHeight > zoomContent.clientHeight);
+  }
+
+  function fitImage() {
+    if (!imageSize) return;
+    fitting = true;
+    zoom = fitScale();
+    updateZoom();
+    zoomContent.scrollTo(0, 0);
+  }
+
+  function changeZoom(scale, pointer) {
+    if (!imageSize) return;
+    const next = Math.min(maxZoom, Math.max(minZoom(), scale));
+    if (next === zoom) return;
+
+    const viewport = zoomContent.getBoundingClientRect();
+    const before = zoomFigure.getBoundingClientRect();
+    const x = pointer?.clientX ?? viewport.left + zoomContent.clientWidth / 2;
+    const y = pointer?.clientY ?? viewport.top + zoomContent.clientHeight / 2;
+    const relativeX = clamp((x - before.left) / before.width);
+    const relativeY = clamp((y - before.top) / before.height);
+    fitting = false;
+    zoom = next;
+    updateZoom();
+    const after = zoomFigure.getBoundingClientRect();
+    zoomContent.scrollBy(after.left + relativeX * after.width - x, after.top + relativeY * after.height - y);
+  }
+
+  zoomOut.addEventListener('click', () => changeZoom(zoom / zoomFactor));
+  zoomIn.addEventListener('click', () => changeZoom(zoom * zoomFactor));
+  zoomFit.addEventListener('click', fitImage);
+  zoomContent.addEventListener('wheel', event => {
+    if (!event.ctrlKey && !event.metaKey) return;
+    event.preventDefault();
+    changeZoom(zoom * zoomFactor ** -Math.sign(event.deltaY), event);
+  }, {passive: false});
+  dialog.addEventListener('keydown', event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    switch (event.key) {
+      case '+': case '=': changeZoom(zoom * zoomFactor); break;
+      case '-': changeZoom(zoom / zoomFactor); break;
+      case '0': fitImage(); break;
+      default: return;
+    }
+    event.preventDefault();
+  });
+  new ResizeObserver(() => {
+    if (!dialog.open || !imageSize) return;
+    if (fitting) fitImage();
+    else updateZoom();
+  }).observe(zoomContent);
+
+  zoomPlane.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'mouse' || event.button !== 0 || !zoomContent.classList.contains('can-pan')) return;
+    pan = {x: event.clientX, y: event.clientY, left: zoomContent.scrollLeft, top: zoomContent.scrollTop};
+    zoomPlane.setPointerCapture(event.pointerId);
+    zoomContent.classList.add('is-panning');
+    event.preventDefault();
+  });
+  zoomPlane.addEventListener('pointermove', event => {
+    if (!pan) return;
+    zoomContent.scrollTo(pan.left + pan.x - event.clientX, pan.top + pan.y - event.clientY);
+  });
+  zoomPlane.addEventListener('lostpointercapture', () => {
+    pan = null;
+    zoomContent.classList.remove('is-panning');
+  });
+
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-figure-zoom]');
+    const figure = button?.closest('figure');
+    if (!figure || dialog.open) return;
+    const image = $('img', figure);
+    if (!image) return;
+    const art = $('.diagram-art', figure);
+    const content = (art ?? image).cloneNode(true);
+    const copy = art ? $('img', content) : content;
+    copy.loading = 'eager';
+
+    imageSize = null;
+    zoomFigure.style.width = '0px';
+    zoomFigure.style.aspectRatio = '';
+    zoomFigure.replaceChildren(content);
+    zoomLevel.value = '—';
+    zoomOut.disabled = zoomIn.disabled = zoomFit.disabled = true;
+    const caption = $('figcaption', figure)?.cloneNode(true);
+    if (caption) all('button', caption).forEach(control => control.remove());
+    $('.zoom-caption', dialog).textContent = caption?.textContent.trim() || image.alt;
+    dialog.showModal();
+
+    function sizeImage() {
+      if (!dialog.open || !zoomFigure.contains(copy) || !copy.naturalWidth) return;
+      imageSize = {width: copy.naturalWidth, height: copy.naturalHeight};
+      zoomFigure.style.aspectRatio = `${imageSize.width} / ${imageSize.height}`;
+      fitImage();
+    }
+    if (copy.complete) sizeImage();
+    else copy.addEventListener('load', sizeImage, {once: true});
+  });
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog) {
+      const box = dialog.getBoundingClientRect();
+      if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close();
+    }
+  });
+})();
+</script>

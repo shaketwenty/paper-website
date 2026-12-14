@@ -1,0 +1,3 @@
+interface:
+  display_name: "论文展示网页"
+  short_description: "把论文和原图做成可交互、可离线打开的单文件展示网页"
