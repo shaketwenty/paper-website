@@ -6,7 +6,7 @@ A Codex skill for building interactive paper showcases with annotated figures, e
 
 ## 示例 · Attention Is All You Need
 
-[下载单文件 HTML](https://github.com/shaketwenty/paper-website/raw/refs/heads/main/examples/attention-is-all-you-need.html) · [查看源码](examples/attention-is-all-you-need.html) · [论文原文](https://arxiv.org/abs/1706.03762v7)
+[下载单文件 HTML](https://github.com/shaketwenty/paper-website/raw/refs/heads/main/examples) · [查看源码](examples/attention-is-all-you-need.html) · [论文原文](https://arxiv.org/abs/1706.03762v7)
 
 下载后用浏览器打开，即可离线查看 Transformer 的架构标注、注意力公式和翻译实验。首页的曲面与热力图展示同一组示意权重。
 
